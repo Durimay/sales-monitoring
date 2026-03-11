@@ -199,6 +199,42 @@ def extract_tender_link_from_response(data):
     return None
 
 
+def extract_zakazka_id(tender_link):
+    """
+    Extract the zakazka ID from a TenderArena URL
+    Example: https://tenderarena.cz/#/dodavatel/seznam-profilu-zadavatelu/detail/Z0001207/zakazka/860999
+    Returns: 860999
+    """
+    parts = tender_link.rstrip('/').split('/')
+    try:
+        zakazka_index = parts.index('zakazka')
+        return parts[zakazka_index + 1]
+    except (ValueError, IndexError):
+        return None
+
+
+def get_zakazka_dokumenty(zakazka_id):
+    """
+    Fetch zakazka details from TenderArena API and return the dokumenty array
+    """
+    api_url = f"https://api.tenderarena.cz/ta/profil/detail-zakazky/{zakazka_id}"
+    print(f"  Calling TenderArena API: {api_url}")
+    try:
+        response = requests.get(api_url, headers={
+            'Accept': 'application/json',
+            'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/144.0.0.0 Safari/537.36'
+        }, timeout=15)
+        if response.status_code == 200:
+            data = response.json()
+            return data.get('dokumenty')
+        else:
+            print(f"  ✗ TenderArena API returned status {response.status_code}")
+            return None
+    except Exception as e:
+        print(f"  ✗ TenderArena API error: {e}")
+        return None
+
+
 def process_url_api(url):
     """
     Process URL using API approach
@@ -234,6 +270,21 @@ def process_url_api(url):
     
     if tender_link:
         print(f"✓ Tender link found: {tender_link}")
+
+        # Extract zakazka ID and fetch dokumenty from TenderArena API
+        zakazka_id = extract_zakazka_id(tender_link)
+        if zakazka_id:
+            print(f"Zakazka ID: {zakazka_id}")
+            dokumenty = get_zakazka_dokumenty(zakazka_id)
+            if dokumenty is not None:
+                print(f"\nDokumenty ({len(dokumenty)} item(s)):")
+                import json
+                print(json.dumps(dokumenty, ensure_ascii=False, indent=2))
+            else:
+                print("❌ No dokumenty found in TenderArena response")
+        else:
+            print("❌ Could not extract zakazka ID from tender link")
+
         return tender_link
     else:
         print("❌ No TenderArena link found in response")
