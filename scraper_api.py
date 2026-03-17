@@ -8,6 +8,7 @@ import requests
 import sys
 from urllib.parse import urlparse, parse_qs
 from bs4 import BeautifulSoup
+import json
 
 
 def extract_tender_id(url):
@@ -41,9 +42,10 @@ def extract_customer_profile_id(url):
     return None
 
 
-def get_tender_details_via_api(tender_id, customer_profile_id=None):
+def get_tender_details_via_api(tender_id, customer_profile_id=None, exclude_full_text=False):
     """
-    Fetch tender details using the official API endpoint
+    Fetch tender details using the official API endpoint.
+    When exclude_full_text=True, uses excludeFields:["fullText"] instead of restrictToFields.
     """
     api_url = f"https://www.verejna-soutez.cz/api/tender/{tender_id}"
     
@@ -81,10 +83,14 @@ def get_tender_details_via_api(tender_id, customer_profile_id=None):
             "languageId": "cs"
         },
         "fieldVisibilityRange": "NORMAL",
-        "restrictToFields": [
-            "fullText",
-            "inconsistentSourceData"
-        ]
+        **({
+            "excludeFields": ["fullText"]
+        } if exclude_full_text else {
+            "restrictToFields": [
+                "fullText",
+                "inconsistentSourceData"
+            ]
+        })
     }
     
     # Add customer profile ID if available
@@ -270,25 +276,30 @@ def process_url_api(url):
     
     if tender_link:
         print(f"✓ Tender link found: {tender_link}")
-
-        # Extract zakazka ID and fetch dokumenty from TenderArena API
-        zakazka_id = extract_zakazka_id(tender_link)
-        if zakazka_id:
-            print(f"Zakazka ID: {zakazka_id}")
-            dokumenty = get_zakazka_dokumenty(zakazka_id)
-            if dokumenty is not None:
-                print(f"\nDokumenty ({len(dokumenty)} item(s)):")
-                import json
-                print(json.dumps(dokumenty, ensure_ascii=False, indent=2))
-            else:
-                print("❌ No dokumenty found in TenderArena response")
-        else:
-            print("❌ Could not extract zakazka ID from tender link")
-
-        return tender_link
     else:
         print("❌ No TenderArena link found in response")
-        return None
+
+    # Second API call: fetch full tender data (excluding fullText)
+    print("Fetching full tender data (excluding fullText)...")
+    attachmentsData = get_tender_details_via_api(tender_id, customer_profile_id, exclude_full_text=True)
+
+    if attachmentsData:
+        attachments_obj = attachmentsData.get('attachments')
+        if attachments_obj and attachments_obj.get('attachments'):
+            attachments = attachments_obj['attachments']
+            print(f"\n✓ Attachments ({len(attachments)} item(s)):")
+            print(json.dumps(attachments, ensure_ascii=False, indent=2))
+        else:
+            print("  No attachments found")
+
+        source_url = attachmentsData.get('sourceUrl')
+        if source_url and not tender_link:
+            tender_link = source_url
+            print(f"✓ Source URL from data: {tender_link}")
+    else:
+        print("❌ Failed to fetch full tender data")
+
+    return tender_link
 
 
 def main():
