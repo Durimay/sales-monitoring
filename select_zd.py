@@ -175,7 +175,7 @@ def main():
         raise ValueError('Input must be a JSON array.')
 
     result = select_zd(data)
-    print(json.dumps(result, ensure_ascii=False, indent=2))
+    print(result[0]['Id'])
 
 
 if __name__ == '__main__':
